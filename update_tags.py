@@ -4,6 +4,8 @@ import time
 import sys
 import datetime
 
+import secret_keys
+
 class NotGameError(Exception):
     """Exception class for when an app is a DLC, tool, etc."""
     pass
@@ -151,7 +153,7 @@ for id in id_set:
                 ea_dict[id] = False
                 
             #add game's user review info to cache
-            review_json = query_limited_api(["https://store.steampowered.com/appreviews/", "?json=1&language=all&purchase_type=all"], id, 300, False)
+            review_json = query_limited_api(['https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?key=' + secret_keys.STEAM_API_KEY + '&input_json={"appid":', '"purchase_type":1,"languages":["all"]}'], id, 300, False)
             summary = review_json['query_summary']
             reviews = { }
             
