@@ -24,7 +24,7 @@ start_time = time.time()
 query_start_time = time.time()
 
 end_of_pages = False
-page = 0
+last_appid = 0
 
 def query_limited_api(url, id, threshold, vital):
     """Function to be used when repeatedly querying an API with a request limit.
@@ -68,14 +68,16 @@ def query_limited_api(url, id, threshold, vital):
                 else:
                     break
         
-        #this should happen when the end of Steam Spy pages has been reached, so we don't need to check if the query was vital
         if response.status_code == 200:
             try:
                 result = response.json()
             except (json.JSONDecodeError, requests.exceptions.JSONDecodeError):
                 if should_retry(5, 0): continue
                 else:
-                    break
+                    if vital:
+                        sys.exit(REQUIRED_API_FAILED_MESSAGE)
+                    else:
+                        break
         elif response.status_code == 429:
             print(str(datetime.datetime.now()) + " Waiting...")
             global query_start_time
@@ -107,15 +109,23 @@ def query_limited_api(url, id, threshold, vital):
         
     return result
 
-#Steam Spy API retrieves all IDs separated into pages, so we need to add them to a single list
+#Steam API can only retrieve 50,000 apps max simultaneously, so we need to add them all to one list
 while end_of_pages == False:
     try:
-        print(str(datetime.datetime.now()) + " Page: " + str(page + 1))
-        all_json = query_limited_api(["https://steamspy.com/api.php?request=all&page="], page, 60, True)
-        app_ids.extend(list(all_json.keys()))
-    except AttributeError:
+        print(str(datetime.datetime.now()) + " Last App ID: " + str(last_appid))
+        all_json = query_limited_api(['https://api.steampowered.com/IStoreService/GetAppList/v1/?key=' + str(secret_keys.STEAM_API_KEY) + '&max_results=50000&last_appid='], last_appid, 60, True)
+        response = all_json['response']
+        apps = response['apps']
+        
+        new_app_ids = [app['appid'] for app in apps]
+        app_ids.extend(new_app_ids)
+        
+        if response['have_more_results']:
+            last_appid = response['last_appid']
+        else:
+            end_of_pages = True
+    except (AttributeError, KeyError):
         end_of_pages = True
-    page = page + 1
     
 #filter out duplicate IDs that exist for some reason
 id_set = set(app_ids)
@@ -153,8 +163,8 @@ for id in id_set:
                 ea_dict[id] = False
                 
             #add game's user review info to cache
-            review_json = query_limited_api(['https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?key=' + secret_keys.STEAM_API_KEY + '&input_json={"appid":', '"purchase_type":1,"languages":["all"]}'], id, 300, False)
-            summary = review_json['query_summary']
+            review_json = query_limited_api(['https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json={"appid":', ',"purchase_type":1,"languages":["all"]}'], id, 300, False)
+            summary = review_json['response']['query_summary']
             reviews = { }
             
             reviews['positive'] = summary['total_positive']
